@@ -1,8 +1,11 @@
-import { Outlet } from "react-router";
+import { data, Outlet, useNavigation } from "react-router";
 import type { Route } from "./+types/layout.app";
 import { Sidebar } from "~/components/sidebar";
 import { DevUI } from "~/components/dev-ui";
 import { Toaster } from "sonner";
+import { NotificationCenter } from "~/components/notifications";
+import { MobileNavigation } from "~/components/mobile-navigation";
+import { getNotificationSession } from "~/lib/knock.server";
 import { getCurrentUserId, getDevCountry } from "~/lib/session";
 import { getCountryTierInfo, COUNTRIES } from "~/lib/ppp";
 import { eq, and, or, sql, desc } from "drizzle-orm";
@@ -185,7 +188,11 @@ export async function loader({ request }: Route.LoaderArgs) {
           course.courseId
         );
         const totalLessons = getTotalLessonCount(course.courseId);
-        const progress = calculateProgress(currentUserId, course.courseId, false);
+        const progress = calculateProgress(
+          currentUserId,
+          course.courseId,
+          false
+        );
         return {
           courseId: course.courseId,
           title: course.courseTitle,
@@ -198,25 +205,39 @@ export async function loader({ request }: Route.LoaderArgs) {
       })
     : [];
 
-  return {
-    users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
-    currentUser: currentUser
-      ? {
-          id: currentUser.id,
-          name: currentUser.name,
-          role: currentUser.role,
-          avatarUrl: currentUser.avatarUrl ?? null,
-        }
-      : null,
-    recentCourses,
-    devCountry,
-    countryTierInfo,
-    countries: COUNTRIES,
-    isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
-  };
+  return data(
+    {
+      users: users.map((u) => ({ id: u.id, name: u.name, role: u.role })),
+      currentUser: currentUser
+        ? {
+            id: currentUser.id,
+            name: currentUser.name,
+            role: currentUser.role,
+            avatarUrl: currentUser.avatarUrl ?? null,
+          }
+        : null,
+      recentCourses,
+      devCountry,
+      countryTierInfo,
+      countries: COUNTRIES,
+      isTeamAdmin: currentUserId ? isTeamAdmin(currentUserId) : false,
+      notifications: currentUser
+        ? getNotificationSession(currentUser.id)
+        : { status: "disabled" as const },
+    },
+    { headers: { "Cache-Control": "private, no-store", Vary: "Cookie" } }
+  );
+}
+
+export function headers({ loaderHeaders }: Route.HeadersArgs) {
+  return loaderHeaders;
 }
 
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
+  const navigation = useNavigation();
+  const changingUser =
+    navigation.state !== "idle" &&
+    /\/api\/(switch-user|logout)/.test(navigation.formAction ?? "");
   const {
     users,
     currentUser,
@@ -228,23 +249,46 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   } = loaderData;
 
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar
-        currentUser={currentUser}
-        recentCourses={recentCourses}
-        isTeamAdmin={userIsTeamAdmin}
-      />
-      <main className="flex-1 overflow-y-auto">
-        <Outlet />
-      </main>
-      <DevUI
-        users={users}
-        currentUser={currentUser}
-        devCountry={devCountry}
-        countryTierInfo={countryTierInfo}
-        countries={countries}
-      />
-      <Toaster position="bottom-right" richColors closeButton />
-    </div>
+    <NotificationCenter
+      key={currentUser?.id ?? "signed-out"}
+      state={changingUser ? { status: "disabled" } : loaderData.notifications}
+    >
+      {(notificationButton) => (
+        <div className="flex h-screen overflow-hidden">
+          <div className="hidden md:block">
+            <Sidebar
+              currentUser={currentUser}
+              recentCourses={recentCourses}
+              isTeamAdmin={userIsTeamAdmin}
+              notificationButton={notificationButton}
+            />
+          </div>
+          <main className="min-w-0 flex-1 overflow-y-auto">
+            <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-background p-3 md:hidden">
+              <div className="flex items-center gap-2">
+                <MobileNavigation
+                  currentUser={currentUser}
+                  recentCourses={recentCourses}
+                  isTeamAdmin={userIsTeamAdmin}
+                />
+                <a href="/courses" className="font-bold">
+                  Cadence
+                </a>
+              </div>
+              <div>{notificationButton}</div>
+            </header>
+            <Outlet />
+          </main>
+          <DevUI
+            users={users}
+            currentUser={currentUser}
+            devCountry={devCountry}
+            countryTierInfo={countryTierInfo}
+            countries={countries}
+          />
+          <Toaster position="bottom-right" richColors closeButton />
+        </div>
+      )}
+    </NotificationCenter>
   );
 }

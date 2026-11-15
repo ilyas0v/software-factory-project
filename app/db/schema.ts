@@ -7,6 +7,10 @@ import {
   uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
+import type {
+  NotificationKind,
+  NotificationPayload,
+} from "../lib/notifications";
 
 export enum UserRole {
   Student = "student",
@@ -374,3 +378,57 @@ export const videoWatchEvents = sqliteTable("video_watch_events", {
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
 });
+
+// Inserted in the same transaction as the domain event. Provider calls happen
+// only in the explicit dispatcher, never during a loader or database transaction.
+export const notificationOutbox = sqliteTable(
+  "notification_outbox",
+  {
+    id: text("id").primaryKey(),
+    eventKey: text("event_key").notNull(),
+    recipientId: integer("recipient_id")
+      .notNull()
+      .references(() => users.id),
+    payload: text("payload", { mode: "json" })
+      .notNull()
+      .$type<NotificationPayload>(),
+    status: text("status")
+      .notNull()
+      .$type<"pending" | "accepted" | "failed" | "skipped">()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: text("created_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    nextAttemptAt: text("next_attempt_at")
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    firstAttemptAt: text("first_attempt_at"),
+    leaseUntil: text("lease_until"),
+    acceptedAt: text("accepted_at"),
+    providerRunId: text("provider_run_id"),
+    lastError: text("last_error"),
+  },
+  (table) => [
+    uniqueIndex("notification_event_recipient_unique").on(
+      table.eventKey,
+      table.recipientId
+    ),
+    index("notification_pending_idx").on(table.status, table.nextAttemptAt),
+  ]
+);
+
+export const notificationPreferences = sqliteTable(
+  "notification_preferences",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id),
+    kind: text("kind").notNull().$type<NotificationKind>(),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [
+    uniqueIndex("notification_preference_unique").on(table.userId, table.kind),
+  ]
+);

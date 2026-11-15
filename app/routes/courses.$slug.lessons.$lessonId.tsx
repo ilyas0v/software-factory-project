@@ -10,6 +10,7 @@ import {
   type RenderedComment,
 } from "~/components/comment-thread";
 import { MIN_COMMENT_LENGTH, MAX_COMMENT_LENGTH } from "~/lib/comments";
+import { enqueueCommentNotifications } from "~/lib/notification-events.server";
 import { db } from "~/db";
 import {
   categories,
@@ -427,11 +428,15 @@ function createComment(
     }
   }
 
-  return db
-    .insert(comments)
-    .values({ userId, lessonId, parentId, body: trimmed })
-    .returning()
-    .get();
+  return db.transaction((tx) => {
+    const comment = tx
+      .insert(comments)
+      .values({ userId, lessonId, parentId, body: trimmed })
+      .returning()
+      .get();
+    enqueueCommentNotifications(tx, comment);
+    return comment;
+  });
 }
 
 function updateComment(commentId: number, userId: number, body: string) {
@@ -893,6 +898,11 @@ export async function action({ params, request }: Route.ActionArgs) {
     intent === "delete-comment"
   ) {
     const access = await requireContentAccess(request, course.id);
+
+    const targetCourse = getCourseForLesson(lessonId);
+    if (!targetCourse || targetCourse.courseId !== course.id) {
+      throw data("Lesson not found", { status: 404 });
+    }
 
     try {
       if (intent === "create-comment") {

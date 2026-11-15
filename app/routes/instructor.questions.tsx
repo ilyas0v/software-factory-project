@@ -13,6 +13,7 @@ import { UserAvatar } from "~/components/user-avatar";
 import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
 import { cn, daysSince, formatRelativeTime } from "~/lib/utils";
 import { MIN_COMMENT_LENGTH, MAX_COMMENT_LENGTH } from "~/lib/comments";
+import { enqueueCommentNotifications } from "~/lib/notification-events.server";
 import { parseFormData } from "~/lib/validation";
 import { db } from "~/db";
 import {
@@ -149,11 +150,15 @@ function createComment(
     }
   }
 
-  return db
-    .insert(comments)
-    .values({ userId, lessonId, parentId, body: trimmed })
-    .returning()
-    .get();
+  return db.transaction((tx) => {
+    const comment = tx
+      .insert(comments)
+      .values({ userId, lessonId, parentId, body: trimmed })
+      .returning()
+      .get();
+    enqueueCommentNotifications(tx, comment);
+    return comment;
+  });
 }
 
 // A question sitting this long without an answer gets called out visually.
@@ -206,10 +211,11 @@ export async function action({ request }: Route.ActionArgs) {
   // Answering as the course's voice — so it must be the course's own
   // instructor, or an admin.
   const access = await requireStaff(request, course.courseId);
+  if (!access.userId) throw data("Sign in required", { status: 401 });
 
   try {
     createComment(
-      access.userId!,
+      access.userId,
       question.lessonId,
       question.id,
       parsed.data.body

@@ -41,6 +41,7 @@ interface SidebarProps {
   currentUser: CurrentUser | null;
   recentCourses?: RecentCourse[];
   isTeamAdmin?: boolean;
+  notificationButton?: React.ReactNode;
 }
 
 interface NavItem {
@@ -117,6 +118,7 @@ export function Sidebar({
   currentUser,
   recentCourses = [],
   isTeamAdmin = false,
+  notificationButton,
 }: SidebarProps) {
   const currentUserRole = currentUser?.role ?? null;
   const [isDark, setIsDark] = useState(false);
@@ -178,6 +180,7 @@ export function Sidebar({
             Team
           </NavLink>
         )}
+        {currentUser && notificationButton}
       </nav>
 
       {recentCourses.length > 0 && (

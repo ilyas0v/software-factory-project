@@ -147,6 +147,42 @@ better-sqlite3's native binding was never built. This usually means `ignore-scri
 npm rebuild better-sqlite3 --ignore-scripts=false
 ```
 
+## In-app notifications
+
+The application integrates Knock's React feed in a right-hand drawer. Desktop uses the sidebar trigger; mobile uses a header bell and a full-screen modal with focus containment. Escape and the close button return focus to the trigger. Mobile navigation is available through the header menu.
+
+The six types cover new questions, discussion replies, Refund Request opening/approval/decline, and Seat claims. New questions go to the owning Instructor. Replies go to the question author and earlier nondeleted participants who remain entitled to the discussion. Refund Request opening goes to Platform Admins, decisions to the buyer, and Seat claims to the purchasing Team Admin. The actor is always excluded and each recipient receives at most one item per event. Instructor replies from both the lesson and question queue are covered. Existing email behavior is unchanged.
+
+Opening the drawer leaves read state unchanged. The badge counts unread items (display capped at `99+`); a click, individual mark, or mark-all action updates Knock's read state. All/Unread filters and pagination use the supplied feed. Preferences at `/settings/notifications` affect future notifications and pending sends; opting back in does not backfill suppressed events. Historical notifications remain. There is no automatic expiry, grouping of distinct events, or archive/delete control. History may contain old context after access changes, but every click is resolved by Cadence using the signed-in recipient and current authorization. Removed or inaccessible targets show a safe fallback. Discussion links land at the exact comment; Refund Request links use the current review status.
+
+### Configuration and activation
+
+Use `.env.example` as a reference; preserve existing secrets. Notifications remain off until `KNOCK_NOTIFICATIONS_ENABLED=true`. Local development reads `.env`; deployment reads environment variables. Never expose the secret API key or signing key through Vite/public variables. Tokens are signed on the server with numeric-second timestamps, a 15-minute expiry, explicit own-feed read/write grants, and no profile-write permissions. The browser skips inline identification; recipients are created by the server's workflow trigger. Session responses are not cacheable, tokens refresh through the authenticated endpoint, and switching users tears down the previous feed/socket.
+
+Set a unique `KNOCK_USER_NAMESPACE` per database. Keep it stable across restarts, and **rotate it after destructive reseeding** so reused numeric user IDs cannot inherit another person's provider history. Development/production require matching key prefixes and separate configuration. Enhanced security must be verified in the actual Knock environment before setting `KNOCK_ENHANCED_SECURITY_CONFIRMED=true`.
+
+Create a workflow keyed by `KNOCK_WORKFLOW_KEY` in the selected Knock environment. It must contain **only one in-app feed step**, targeting `KNOCK_FEED_CHANNEL_ID`, without batching, aggregation, delays, expiry, or additional delivery channels. Its text can use `{{ data.message }}` and `{{ data.context }}`; its action URL is `{{ data.url }}`. Preserve trigger data (`notification_id`, `kind`, `message`, `context`, `url`) on the feed item. Keep Free-plan branding. These are manual provider configuration requirements, not operations performed by installation or app startup. See [Knock's React feed](https://docs.knock.app/in-app-ui/react/sdk/overview) and [feed authentication](https://docs.knock.app/in-app-ui/security-and-authentication).
+
+The generated migration adds only `notification_outbox`, `notification_preferences`, and their indexes. On an existing database, `npm run db:migrate` preserves existing rows. A fresh database can use `npm run db:seed`, which rebuilds the entire local fixture and includes a skipped example outbox row that can never be dispatched. **Obtain the operational approval required by AGENTS.md before either command.** No migration or seed runs during install, build, app startup, or dispatch.
+
+### Delivery worker
+
+Each successful domain change and its notification outbox rows commit in one SQLite transaction. A failed outbox insert rolls back the domain change. Network calls happen outside that transaction and cannot turn a successful action into a failed response. Run the separately approved dispatcher against the same database as the application:
+
+```bash
+# Up to 20 queued notifications, then exit. Writes the local DB and hosted Knock data.
+npm run notifications:dispatch -- --once 20
+
+# Service mode: repeated batches of up to 20 every five seconds.
+npm run notifications:dispatch -- --watch 20
+```
+
+Do not run these commands without approval for the exact database, Knock environment, and send bounds. Development sends consume the shared account allowance. The worker never sends the seed example. It rechecks recipient eligibility and opt-outs before delayed delivery, claims each row with a lease, and uses a stable per-row idempotency key and immutable trigger body. Retry uses exponential backoff, with at most ten attempts and a 20-hour ambiguity window. Rows exceeding either limit become `failed` for manual reconciliation before Knock's documented 24-hour idempotency window expires. They are never blindly replayed. No automatic deletion of queue/history records is configured.
+
+An `accepted` outbox row records Knock's `workflow_run_id` and API acceptance, **not confirmed feed delivery**. Knock owns downstream workflow execution. Inspect provider workflow/message logs and the actual feed when verifying delivery or investigating failures. Sanitized `last_error` codes distinguish a request failure, ineligible recipient, and required reconciliation; keys, SDK errors, and private payloads are never persisted in error fields. Reconcile ambiguous/failed rows against provider evidence before authorizing any resend.
+
+Before enabling production, verify populated-feed delivery and usage, read-state persistence across sessions, separate development/production identities, account switching/reconnect, SSR/hydration, mobile/keyboard behavior, and provider rejection of expired/missing/invalid/other-person tokens. The previous setup check's unresolved token-expiry finding is tracked in [Validate Knock feed behavior and token expiry before integration sign-off](https://github.com/ilyas0v/software-factory-project/issues/10). Local cryptographic tests verify correct JWT construction; they do not establish provider-side enforcement. No provider provisioning, live sends, or deployment is part of the automated test suite.
+
 ## Tech Stack
 
 - **Framework:** [React Router](https://reactrouter.com/) v8 with SSR

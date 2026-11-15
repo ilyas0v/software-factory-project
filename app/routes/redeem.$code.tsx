@@ -7,6 +7,7 @@ import { getCurrentUserId } from "~/lib/session";
 import { resolveCountry } from "~/lib/country.server";
 import { parseParams, parseFormData } from "~/lib/validation";
 import { getSeatAvailability } from "~/lib/refunds.server";
+import { enqueueSeatNotification } from "~/lib/notification-events.server";
 import { Card, CardContent } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Ticket, AlertCircle, CheckCircle2, Globe } from "lucide-react";
@@ -198,7 +199,15 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   const userCountry = await resolveCountry(request);
-  const result = redeemCoupon(code, currentUserId, userCountry ?? "");
+  const result = db.transaction(() => {
+    const redeemed = redeemCoupon(code, currentUserId, userCountry ?? "");
+    if (redeemed.ok) {
+      const seat = getCouponByCode(code);
+      if (!seat) throw new Error("Claimed Seat not found.");
+      enqueueSeatNotification(db, seat.id, currentUserId);
+    }
+    return redeemed;
+  });
 
   if (!result.ok) {
     return data({ error: result.error }, { status: 400 });
@@ -237,7 +246,10 @@ export default function Redeem({
 
   // Determine which state to show
   const canRedeem =
-    !alreadyRedeemed && !alreadyEnrolled && !countryMismatch && !unavailableReason;
+    !alreadyRedeemed &&
+    !alreadyEnrolled &&
+    !countryMismatch &&
+    !unavailableReason;
 
   return (
     <div className="mx-auto max-w-2xl p-6 lg:p-8">
