@@ -6,6 +6,9 @@ import {
 } from "@react-router/dev/routes";
 
 export default [
+  ...(process.env.NODE_ENV !== "production"
+    ? [route("prototype/notifications", "routes/prototype.notifications.tsx")]
+    : []),
   index("routes/home.tsx"),
   layout("routes/layout.app.tsx", [
     route("dashboard", "routes/dashboard.tsx"),
