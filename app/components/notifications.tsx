@@ -16,6 +16,8 @@ import { z } from "zod";
 import { Button } from "~/components/ui/button";
 import {
   notificationSessionSchema,
+  assertReadUpdate,
+  assertBulkReadUpdate,
   type NotificationSessionState,
 } from "~/lib/notifications";
 import "@knocklabs/react/dist/index.css";
@@ -27,9 +29,11 @@ type FeedItem = RenderItemProps["item"];
 export function NotificationCenter({
   state,
   children,
+  sessionEndpoint = "/api/notifications/session",
 }: {
   state: NotificationSessionState;
   children: Children;
+  sessionEndpoint?: string;
 }) {
   const [mounted, setMounted] = useState(false);
   const [authFailed, setAuthFailed] = useState(false);
@@ -55,7 +59,7 @@ export function NotificationCenter({
       identificationStrategy="skip"
       onUserTokenExpiring={async () => {
         try {
-          const response = await fetch("/api/notifications/session", {
+          const response = await fetch(sessionEndpoint, {
             credentials: "same-origin",
             cache: "no-store",
           });
@@ -215,7 +219,12 @@ function ConnectedNotifications({ children }: { children: Children }) {
   async function markRead(item: FeedItem) {
     if (item.read_at) return;
     const response = await feedClient.markAsRead(item);
-    if (!response) throw new Error("Read update failed");
+    try {
+      assertReadUpdate(response, item.id);
+    } catch (error) {
+      await feedClient.fetch({ status: filter });
+      throw error;
+    }
   }
 
   return (
@@ -267,10 +276,10 @@ function ConnectedNotifications({ children }: { children: Children }) {
                     onClick={async () => {
                       setBusy(true);
                       try {
-                        if (!(await feedClient.markAllAsRead()))
-                          throw new Error("Update failed");
+                        assertBulkReadUpdate(await feedClient.markAllAsRead());
                         await feedClient.fetch({ status: filter });
                       } catch {
+                        await feedClient.fetch({ status: filter });
                         toast.error(
                           "Couldn’t mark notifications as read. Please retry."
                         );

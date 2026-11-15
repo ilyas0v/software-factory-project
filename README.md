@@ -183,6 +183,16 @@ An `accepted` outbox row records Knock's `workflow_run_id` and API acceptance, *
 
 Before enabling production, verify populated-feed delivery and usage, read-state persistence across sessions, separate development/production identities, account switching/reconnect, SSR/hydration, mobile/keyboard behavior, and provider rejection of expired/missing/invalid/other-person tokens. The previous setup check's unresolved token-expiry finding is tracked in [Validate Knock feed behavior and token expiry before integration sign-off](https://github.com/ilyas0v/software-factory-project/issues/10). Local cryptographic tests verify correct JWT construction; they do not establish provider-side enforcement. No provider provisioning, live sends, or deployment is part of the automated test suite.
 
+### Development validation tools
+
+`node --import tsx scripts/verify-knock-auth.ts` makes development-only GET requests, including expired-token controls; it never creates people or sends messages. `node --import tsx scripts/validate-knock-live.ts --plan` prepares a local immutable plan for two synthetic people and six messages (one per catalogue type). Both tools suppress keys, tokens, and raw provider errors. Reports and the send journal stay in the gitignored `reports/knock-validation/` directory.
+
+After separate exact-operation approval and workflow setup, `node --import tsx scripts/validate-knock-live.ts --send` sends the bounded plan once and checks actual feed IDs. A saved send journal prevents accidental reruns. `--verify` performs only GET requests against those populated feeds, including cross-person, invalid-token, and expired-token controls using both the application and official SDK signers. `--exercise-state` makes two hosted updates (one read, one seen), then verifies persistence with fresh tokens; it also requires explicit approval. Do not reset the plan/journal, resend, or clean up hosted resources without a separately reviewed operation.
+
+In development, `/validation/notifications?person=A` (or `B`) renders the actual React feed/drawer against the saved synthetic plan without accessing the app database. Its token endpoint is loopback-only, and both routes are excluded from production builds. Opening/filtering is read-only; using read-state controls performs hosted mutations and requires the appropriate test approval. The harness never accepts arbitrary provider identities.
+
+**Observed November 15, 2026 in `cadence-dev` Development:** the `cadence-in-app` workflow was committed only to Development with one in-app step; six messages arrived exactly once across the two synthetic feeds; cross-person and invalid-token checks passed; read/seen changes persisted with fresh tokens. Expired tokens from both signers still returned HTTP 200 on both populated feeds. Direct browser authentication therefore remains disabled pending a reviewed authorization-gateway or provider decision. See the sanitized [validation evidence](docs/validation/knock-development-2026-11-15.json). The six synthetic messages are retained; no cleanup or production changes were authorized. Browser/mobile/realtime behavior and the billing-meter delta are not yet signed off.
+
 ## Tech Stack
 
 - **Framework:** [React Router](https://reactrouter.com/) v8 with SSR

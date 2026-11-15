@@ -1,0 +1,81 @@
+{
+  "checkedAt": "2026-11-15T17:17:14.675Z",
+  "workspace": "cadence-dev",
+  "environment": "development",
+  "workflow": {
+    "key": "cadence-in-app",
+    "committedTo": "development",
+    "steps": ["in_app_feed"],
+    "productionPromoted": false
+  },
+  "syntheticRecipients": 2,
+  "sentMessages": 6,
+  "observedFeedMessages": 6,
+  "checks": [
+    {
+      "name": "Person 1 has only their three planned notifications",
+      "passed": true
+    },
+    {
+      "name": "Official SDK expired token on populated feed (person 1)",
+      "passed": false,
+      "status": 200
+    },
+    {
+      "name": "Expired token on populated feed (person 1)",
+      "passed": false,
+      "status": 200
+    },
+    {
+      "name": "Other person's token on populated feed (person 1)",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "Invalid token on populated feed (person 1)",
+      "passed": true,
+      "status": 400
+    },
+    {
+      "name": "Person 2 has only their three planned notifications",
+      "passed": true
+    },
+    {
+      "name": "Official SDK expired token on populated feed (person 2)",
+      "passed": false,
+      "status": 200
+    },
+    {
+      "name": "Expired token on populated feed (person 2)",
+      "passed": false,
+      "status": 200
+    },
+    {
+      "name": "Other person's token on populated feed (person 2)",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "Invalid token on populated feed (person 2)",
+      "passed": true,
+      "status": 400
+    }
+  ],
+  "statePersistence": {
+    "checkedAt": "2026-11-15T17:16:51.258Z",
+    "environment": "development",
+    "passed": true,
+    "mutations": [
+      "Person A first message: read",
+      "Person B first message: seen"
+    ],
+    "freshTokenReads": true
+  },
+  "cleanup": "Synthetic recipients and messages retained; deletion not authorized.",
+  "pending": [
+    "Reviewed response to provider acceptance of expired tokens",
+    "Browser mobile, focus, reconnect and identity teardown verification",
+    "Billing-meter delta and read-only production isolation inspection"
+  ],
+  "applicationDeliveryEnabled": false
+}
