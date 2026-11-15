@@ -69,14 +69,22 @@ const fixture = [
 
 export default function NotificationPrototype() {
   const [params, setParams] = useSearchParams();
-  const variant = z.enum(variants).catch("A").parse(params.get("variant"));
-  const [open, setOpen] = useState(true);
+  const variant = z.enum(variants).catch("B").parse(params.get("variant"));
+  const [open, setOpen] = useState(false);
+  const [smallScreen, setSmallScreen] = useState(false);
   const [state, setState] = useState("populated");
   const [role, setRole] = useState("All examples");
   const [read, setRead] = useState<number[]>([4, 5]);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [destination, setDestination] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const update = () => setSmallScreen(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const selected = fixture
     .map((item, id) => ({ ...item, id }))
     .filter((item) => role === "All examples" || item.role === role);
@@ -118,10 +126,13 @@ export default function NotificationPrototype() {
 
   const bell = (
     <Button
-      ref={trigger}
+      data-notification-trigger
       variant="outline"
       aria-label={`Notifications, ${count} unread`}
-      onClick={() => setOpen(!open)}
+      onClick={(event) => {
+        trigger.current = event.currentTarget;
+        setOpen(!open);
+      }}
     >
       <Bell className="size-4" /> Notifications{" "}
       <span className="rounded-full bg-primary px-2 text-primary-foreground">
@@ -389,7 +400,7 @@ export default function NotificationPrototype() {
         </main>
       </div>
       {variant === "B" && (
-        <Dialog.Root modal={false} open={open} onOpenChange={setOpen}>
+        <Dialog.Root modal={smallScreen} open={open} onOpenChange={setOpen}>
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-20 bg-black/20" />
             <Dialog.Content
@@ -402,9 +413,14 @@ export default function NotificationPrototype() {
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();
-                trigger.current?.focus();
+                const visibleTrigger = Array.from(
+                  document.querySelectorAll<HTMLButtonElement>(
+                    "[data-notification-trigger]"
+                  )
+                ).find((button) => button.getClientRects().length > 0);
+                (visibleTrigger ?? trigger.current)?.focus();
               }}
-              className="fixed inset-y-0 right-0 z-30 w-full max-w-lg overflow-y-auto border-l bg-background shadow-xl"
+              className="fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l bg-background shadow-xl md:max-w-lg"
             >
               <Dialog.Title className="sr-only">
                 Notification drawer
